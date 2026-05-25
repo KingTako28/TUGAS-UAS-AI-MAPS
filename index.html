@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universitas Bengkulu Maps</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            font-family: sans-serif;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            border-radius: 25px;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-[#11206a] via-[#1e3a8a] to-[#4338ca]">
+
+    <div class="h-screen flex flex-col p-4 gap-4">
+
+        <!-- NAVBAR -->
+        <div class="glass rounded-3xl p-5 shadow-2xl border border-white/20">
+
+            <div class="flex flex-col xl:flex-row justify-between gap-5">
+
+                <div class="flex items-center gap-4">
+
+                    <div
+                        class="w-20 h-20 rounded-2xl bg-white shadow-xl overflow-hidden flex items-center justify-center">
+                    </div>
+
+                    <div>
+                        <h1 class="text-3xl font-black text-[#11206a]">
+                            Universitas Bengkulu Maps
+                        </h1>
+
+                        <p class="text-slate-600 font-medium mt-1">
+                            Sistem Peta Kampus Universitas Bengkulu
+                        </p>
+
+                        <div
+                            class="mt-3 inline-flex items-center gap-2 bg-[#11206a] text-white px-4 py-2 rounded-full text-xs font-bold shadow-lg">
+                            <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+                            Dynamic Shortest Path Tracking
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- INPUT -->
+                <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-center">
+
+                    <select id="startNode"
+                        class="bg-white rounded-2xl px-4 py-3 shadow-lg border border-slate-200 font-semibold text-sm outline-none focus:ring-4 focus:ring-indigo-300">
+
+                    </select>
+
+                    <select id="endNode"
+                        class="bg-white rounded-2xl px-4 py-3 shadow-lg border border-slate-200 font-semibold text-sm outline-none focus:ring-4 focus:ring-indigo-300">
+
+                    </select>
+
+                    <select id="inputHari"
+                        class="bg-white rounded-2xl px-4 py-3 shadow-lg border border-slate-200 font-semibold text-sm outline-none focus:ring-4 focus:ring-indigo-300">
+
+                        <option value="kerja">Senin - Jumat</option>
+                        <option value="weekend">Sabtu - Minggu</option>
+
+                    </select>
+
+                    <input type="time" id="inputTime" value="10:00"
+                        class="bg-white rounded-2xl px-4 py-3 shadow-lg border border-slate-200 font-semibold text-sm outline-none focus:ring-4 focus:ring-indigo-300">
+
+                    <button onclick="prosesPencarianJalur()"
+                        class="bg-gradient-to-r from-[#11206a] to-[#3347d1] hover:scale-105 transition-all duration-300 text-white rounded-2xl px-5 py-3 font-bold shadow-2xl">
+                        Cari Rute
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- CONTENT -->
+        <div class="flex-1 flex gap-4 overflow-hidden">
+
+            <!-- SIDEBAR -->
+            <div id="sidePanel"
+                class="hidden w-[380px] glass rounded-3xl shadow-2xl border border-white/20 p-5 flex-col">
+
+                <div class="flex items-center justify-between">
+
+                    <div>
+
+                        <h2 class="text-2xl font-black text-[#11206a]">
+                            Detail Rute
+                        </h2>
+
+                        <p class="text-sm text-slate-500 mt-1">
+                            Jalur tercepat ditemukan
+                        </p>
+
+                    </div>
+
+                    <div
+                        class="w-12 h-12 rounded-2xl bg-[#11206a] text-white flex items-center justify-center text-xl shadow-lg">
+                        🧭
+                    </div>
+
+                </div>
+
+                <div id="hasilInfo" class="mt-5 flex-1 overflow-y-auto custom-scroll pr-2">
+
+                </div>
+
+            </div>
+
+            <!-- MAP -->
+            <div
+                class="flex-1 glass rounded-3xl border border-white/20 shadow-2xl overflow-hidden p-3 relative">
+
+                <div class="absolute top-6 left-6 z-[1000] bg-white rounded-2xl shadow-xl px-5 py-3">
+
+                    <div class="text-xs uppercase tracking-widest text-slate-400 font-bold">
+                        Live Navigation
+                    </div>
+
+                    <div class="text-lg font-black text-[#11206a]">
+                        Universitas Bengkulu
+                    </div>
+
+                </div>
+
+                <div id="map"></div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <script>
+
+        const nodes = {
+
+            "Gerbang Keluar": [-3.759356082679988, 102.27620478124236],
+            "Gerbang Masuk": [-3.759577166889533, 102.27511893639122],
+            "Gerbang Rektorat": [-3.7606332905402904, 102.2726371975201],
+            "Gedung Rektorat UNIB": [-3.7593690314480206, 102.27235244963148],
+            "Gedung GB5": [-3.7554612742834395, 102.27638350369625],
+            "Gedung Dekanat Teknik": [-3.758711950725617, 102.27671505155469],
+            "Laboratorium Fakultas Teknik": [-3.7589287422927424, 102.27676333131582],
+            "Gedung Sekre Teknik": [-3.758246250133572, 102.27736414613804],
+            "Laboratorium Terpadu Teknik Informatika": [-3.7585808051783998, 102.27729172649424],
+            "Gedung GLT": [-3.758042440780505, 102.27185754507934],
+            "Danau": [-3.758389863319991, 102.27278942221876],
+            "GSG": [-3.7577015441649313, 102.27656173115679],
+            "Simpang PKM Belakang": [-3.756043831170103, 102.27561720401069],
+            "Jalan Belakang PKM": [-3.756074020901313, 102.27582558989614],
+            "Jalan Dekanat FMIPA": [-3.755608318900689, 102.27472588419562],
+            "Jalan Jurusan Budidaya Pertanian": [-3.75627743089022, 102.27295026183013],
+            "Jalan Belakang GLT": [-3.7567539129628336, 102.27150790546798],
+            "Jalan Teknologi Pertanian": [-3.75771066673857, 102.2712407307806],
+            "Jalan depan FISIP": [-3.759976263597784, 102.27420444751262],
+            "Simpang UPA TIK": [-3.7588116661806517, 102.27480011556756],
+            "Simpang Perpus Danau": [-3.757622536129889, 102.27414480591212],
+            "Simpang LAB FKIP": [-3.7585115124344806, 102.27578350097083],
+            "Jalan Keluar": [-3.7588307575600095, 102.2762976586807]
+
+        };
+
+        const map = L.map('map', {
+            zoomControl: false
+        }).setView([-3.7585, 102.2745], 16);
+
+        L.control.zoom({
+            position: 'bottomright'
+        }).addTo(map);
+
+        L.tileLayer(
+            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            {
+                attribution: '© OpenStreetMap'
+            }
+        ).addTo(map);
+
+        Object.keys(nodes).forEach(name => {
+
+            let markerColor = "#64748b";
+
+            if (name.includes("Gerbang")) markerColor = "#f59e0b";
+            if (name.includes("Gedung")) markerColor = "#11206a";
+            if (name.includes("Laboratorium")) markerColor = "#059669";
+
+            L.circleMarker(nodes[name], {
+
+                radius: 8,
+                fillColor: markerColor,
+                color: "#fff",
+                weight: 3,
+                fillOpacity: 1
+
+            }).addTo(map)
+
+                .bindPopup(`
+                    <div style="font-weight:bold; color:#11206a;">
+                        ${name}
+                    </div>
+                `);
+
+        });
+
+
+        function inisialisasiDropdown() {
+
+            const startSelect = document.getElementById("startNode");
+            const endSelect = document.getElementById("endNode");
+
+            Object.keys(nodes).sort().forEach(name => {
+
+                const option1 = document.createElement("option");
+                option1.value = name;
+                option1.textContent = name;
+
+                const option2 = document.createElement("option");
+                option2.value = name;
+                option2.textContent = name;
+
+                startSelect.appendChild(option1);
+                endSelect.appendChild(option2);
+
+            });
+
+            startSelect.value = "Gerbang Masuk";
+            endSelect.value = "Gedung GB5";
+
+        }
+
+        inisialisasiDropdown();
+
+        const graph = {
+
+            "Gerbang Masuk": {
+                "Simpang LAB FKIP": 120
+            },
+
+            "Simpang LAB FKIP": {
+                "Gerbang Masuk": 120,
+                "Gedung Dekanat Teknik": 70,
+                "Jalan Keluar": 90
+            },
+
+            "Gedung Dekanat Teknik": {
+                "Simpang LAB FKIP": 70,
+                "Laboratorium Fakultas Teknik": 35,
+                "Gedung Sekre Teknik": 40
+            },
+
+            "Laboratorium Fakultas Teknik": {
+                "Gedung Dekanat Teknik": 35,
+                "Laboratorium Terpadu Teknik Informatika": 20
+            },
+
+            "Gedung Sekre Teknik": {
+                "Gedung Dekanat Teknik": 40,
+                "GSG": 60
+            },
+
+            "Laboratorium Terpadu Teknik Informatika": {
+                "Laboratorium Fakultas Teknik": 20,
+                "Gedung GB5": 130
+            },
+
+            "GSG": {
+                "Gedung Sekre Teknik": 60,
+                "Gedung GB5": 110
+            },
+
+            "Gedung GB5": {
+                "GSG": 110,
+                "Laboratorium Terpadu Teknik Informatika": 130
+            },
+
+            "Jalan Keluar": {
+                "Simpang LAB FKIP": 90,
+                "Gerbang Keluar": 20
+            },
+
+            "Gerbang Keluar": {
+                "Jalan Keluar": 20
+            }
+
+        };
+
+
+        function dijkstra(graph, start, end) {
+
+            let distances = {};
+            let previous = {};
+            let pq = [];
+
+            Object.keys(nodes).forEach(node => {
+
+                distances[node] = Infinity;
+                previous[node] = null;
+
+            });
+
+            distances[start] = 0;
+
+            pq.push({
+                node: start,
+                dist: 0
+            });
+
+            while (pq.length > 0) {
+
+                pq.sort((a, b) => a.dist - b.dist);
+
+                let current = pq.shift();
+
+                let u = current.node;
+
+                if (u === end) break;
+
+                if (!graph[u]) continue;
+
+                for (let neighbor in graph[u]) {
+
+                    let alt = distances[u] + graph[u][neighbor];
+
+                    if (alt < distances[neighbor]) {
+
+                        distances[neighbor] = alt;
+
+                        previous[neighbor] = u;
+
+                        pq.push({
+                            node: neighbor,
+                            dist: alt
+                        });
+
+                    }
+
+                }
+
+            }
+
+            let path = [];
+
+            let u = end;
+
+            while (u) {
+
+                path.unshift(u);
+
+                u = previous[u];
+
+            }
+
+            return {
+                path,
+                distance: distances[end]
+            };
+
+        }
+
+
+        let routeLayer = null;
+
+        function prosesPencarianJalur() {
+
+            const start = document.getElementById("startNode").value;
+            const end = document.getElementById("endNode").value;
+
+            const hasil = dijkstra(graph, start, end);
+
+            const sidePanel = document.getElementById("sidePanel");
+            const hasilInfo = document.getElementById("hasilInfo");
+
+            sidePanel.classList.remove("hidden");
+            sidePanel.classList.add("flex");
+
+            hasilInfo.innerHTML = `
+
+                <div class="bg-gradient-to-r from-[#11206a] to-[#3347d1] text-white rounded-3xl p-5 shadow-xl">
+
+                    <div class="text-sm uppercase tracking-widest opacity-80">
+                        Total Jarak
+                    </div>
+
+                    <div class="text-4xl font-black mt-2">
+                        ${hasil.distance} Meter
+                    </div>
+
+                </div>
+
+                <div class="mt-5">
+
+                    <div class="text-sm font-bold text-slate-500 uppercase tracking-widest mb-3">
+                        Langkah Perjalanan
+                    </div>
+
+                    <div class="space-y-3">
+
+                        ${hasil.path.map((step, idx) => `
+
+                            <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex gap-4 items-start">
+
+                                <div class="w-9 h-9 rounded-xl bg-[#11206a] text-white flex items-center justify-center font-black">
+                                    ${idx + 1}
+                                </div>
+
+                                <div class="font-semibold text-slate-700">
+                                    ${step}
+                                </div>
+
+                            </div>
+
+                        `).join("")}
+
+                    </div>
+
+                </div>
+
+            `;
+
+            if (routeLayer) {
+
+                map.removeLayer(routeLayer);
+
+            }
+
+            const jalur = hasil.path.map(node => nodes[node]);
+
+            routeLayer = L.polyline(jalur, {
+
+                color: '#11206a',
+                weight: 8,
+                opacity: 0.9,
+                lineCap: 'round',
+                lineJoin: 'round'
+
+            }).addTo(map);
+
+            map.fitBounds(routeLayer.getBounds(), {
+                padding: [80, 80]
+            });
+
+        }
+
+    </script>
+
+</body>
+
+</html>
